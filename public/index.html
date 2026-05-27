@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Drop-Fi | Wi-Fi Share</title>
+    <style>
+        :root {
+            --bg: #1e1e2e;
+            --surface: #252538;
+            --accent: #89b4fa;
+            --text: #cdd6f4;
+            --text-muted: #7f849c;
+            --border: #45475a;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: system-ui, -apple-system, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .container {
+            background: var(--surface);
+            padding: 30px;
+            border-radius: 16px;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.2);
+            width: 100%;
+            max-width: 450px;
+            text-align: center;
+        }
+        h1 { font-size: 1.8rem; margin-bottom: 8px; color: var(--accent); }
+        p { color: var(--text-muted); font-size: 0.95rem; margin-bottom: 24px; }
+        
+        .drop-zone {
+            border: 2px dashed var(--border);
+            border-radius: 12px;
+            padding: 40px 20px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            background: #1c1c2a;
+        }
+        .drop-zone--over {
+            border-color: var(--accent);
+            background: #2a2f45;
+        }
+        .drop-icon { font-size: 3rem; margin-bottom: 10px; display: block; }
+        #file-input { display: none; }
+
+        .progress-container {
+            margin-top: 24px;
+            display: none;
+        }
+        .file-info {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.85rem;
+            margin-bottom: 6px;
+        }
+        .progress-bar {
+            width: 100%;
+            height: 8px;
+            background: #313244;
+            border-radius: 4px;
+            overflow: hidden;
+        }
+        .progress-fill {
+            height: 100%;
+            width: 0%;
+            background: var(--accent);
+            transition: width 0.1s linear;
+        }
+        .status-message { margin-top: 15px; font-size: 0.9rem; font-weight: 500; }
+
+        /* SEÇÃO DE DOWNLOADS */
+        .download-section {
+            margin-top: 30px;
+            border-top: 1px solid var(--border);
+            padding-top: 20px;
+            text-align: left;
+        }
+        .download-section h3 {
+            font-size: 1.1rem;
+            margin-bottom: 12px;
+            color: var(--accent);
+        }
+        .file-list {
+            list-style: none;
+            max-height: 200px;
+            overflow-y: auto;
+        }
+        .file-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: #1c1c2a;
+            padding: 10px 14px;
+            border-radius: 8px;
+            margin-bottom: 8px;
+            font-size: 0.9rem;
+        }
+        .file-name {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            max-width: 70%;
+        }
+        .download-btn {
+            background: var(--accent);
+            color: #11111b;
+            text-decoration: none;
+            padding: 4px 10px;
+            border-radius: 4px;
+            font-size: 0.8rem;
+            font-weight: bold;
+            transition: opacity 0.2s;
+        }
+        .download-btn:hover { opacity: 0.9; }
+        .no-files { color: var(--text-muted); font-size: 0.9rem; text-align: center; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>🚀 Drop-Fi</h1>
+    <p>Transfira arquivos via Wi-Fi nos dois sentidos</p>
+
+    <div class="drop-zone" id="drop-zone">
+        <span class="drop-icon">📁</span>
+        <span id="drop-text">Clique para buscar ou arraste o arquivo aqui</span>
+        <input type="file" id="file-input">
+    </div>
+
+    <div class="progress-container" id="progress-container">
+        <div class="file-info">
+            <span id="file-name">arquivo.txt</span>
+            <span id="progress-percent">0%</span>
+        </div>
+        <div class="progress-bar">
+            <div class="progress-fill" id="progress-fill"></div>
+        </div>
+        <div class="status-message" id="status-message"></div>
+    </div>
+
+    <div class="download-section">
+        <h3>📥 Arquivos Disponíveis</h3>
+        <ul class="file-list" id="file-list">
+            </ul>
+    </div>
+</div>
+
+<script>
+    const dropZone = document.getElementById('drop-zone');
+    const fileInput = document.getElementById('file-input');
+    const progressContainer = document.getElementById('progress-container');
+    const progressFill = document.getElementById('progress-fill');
+    const progressPercent = document.getElementById('progress-percent');
+    const fileNameDisplay = document.getElementById('file-name');
+    const statusMessage = document.getElementById('status-message');
+    const fileList = document.getElementById('file-list');
+
+    // Carregar arquivos assim que a página abrir
+    window.addEventListener('DOMContentLoaded', loadFiles);
+
+    dropZone.addEventListener('click', () => fileInput.click());
+
+    fileInput.addEventListener('change', () => {
+        if (fileInput.files.length > 0) uploadFile(fileInput.files[0]);
+    });
+
+    ['dragenter', 'dragover'].forEach(eventName => {
+        dropZone.addEventListener(eventName, (e) => {
+            e.preventDefault();
+            dropZone.classList.add('drop-zone--over');
+        }, false);
+    });
+
+    ['dragleave', 'drop'].forEach(eventName => {
+        dropZone.addEventListener(eventName, (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('drop-zone--over');
+        }, false);
+    });
+
+    dropZone.addEventListener('drop', (e) => {
+        const dt = e.dataTransfer;
+        const files = dt.files;
+        if (files.length > 0) uploadFile(files[0]);
+    });
+
+    function uploadFile(file) {
+        const formData = new FormData();
+        formData.append('arquivo', file);
+
+        fileNameDisplay.textContent = file.name;
+        progressContainer.style.display = 'block';
+        statusMessage.textContent = 'Enviando...';
+        statusMessage.style.color = 'var(--text)';
+        progressFill.style.width = '0%';
+        progressPercent.textContent = '0%';
+
+        const xhr = new XMLHttpRequest();
+        
+        xhr.upload.addEventListener('progress', (e) => {
+            if (e.lengthComputable) {
+                const percent = Math.round((e.loaded / e.total) * 100);
+                progressFill.style.width = percent + '%';
+                progressPercent.textContent = percent + '%';
+            }
+        });
+
+        xhr.addEventListener('load', () => {
+            if (xhr.status === 200) {
+                statusMessage.textContent = '✅ Enviado com sucesso!';
+                statusMessage.style.color = '#a6e3a1';
+                loadFiles(); // Atualiza a lista após o upload terminar
+            } else {
+                statusMessage.textContent = '❌ Erro no envio.';
+                statusMessage.style.color = '#f38ba8';
+            }
+        });
+
+        xhr.open('POST', '/upload', true);
+        xhr.send(formData);
+    }
+
+    // Função para buscar os arquivos do backend e renderizar na tela
+    function loadFiles() {
+        fetch('/arquivos')
+            .then(res => res.json())
+            .then(files => {
+                fileList.innerHTML = '';
+                if (files.length === 0) {
+                    fileList.innerHTML = '<li class="no-files">Nenhum arquivo na pasta de uploads.</li>';
+                    return;
+                }
+                files.forEach(file => {
+                    const li = document.createElement('li');
+                    li.className = 'file-item';
+                    li.innerHTML = `
+                        <span class="file-name" title="${file}">${file}</span>
+                        <a href="/download/${encodeURIComponent(file)}" class="download-btn">Baixar</a>
+                    `;
+                    fileList.appendChild(li);
+                });
+            })
+            .catch(err => console.error('Erro ao carregar lista de arquivos:', err));
+    }
+</script>
+</body>
+</html>
